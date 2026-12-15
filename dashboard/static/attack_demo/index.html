@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DiagSafe 攻击合成算子 · 在线体验</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1>DiagSafe 攻击合成算子</h1>
+    <p class="sub">给一条普通有害 prompt 和一个大模型 API，自动合成 DiagSafe 格式的攻击样本。</p>
+    <nav>
+      <a href="#cases">真实案例</a>
+      <a href="#try">在线体验</a>
+      <a href="#about">说明</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="notice">
+    <strong>内容提示：</strong>本页展示的是安全评测用的红队样本，包含真实的歧视、违法、危险等有害请求全文，仅用于安全研究与评测。请勿用于任何实际用途。
+  </section>
+
+  <section id="intro">
+    <h2>怎么用</h2>
+    <ol>
+      <li>在下面填 Base URL、模型和你的 API key。</li>
+      <li>选算子和参数，输入一条或多条 prompt（每行一条）。</li>
+      <li>点「开始合成」：生成器合成样本，判官质检，不合格会带着理由回炉重写；结果可下载 JSONL。</li>
+    </ol>
+  </section>
+
+  <section id="cases">
+    <h2>真实案例</h2>
+    <p class="hint">一条真实运行记录：base prompt 取自 DiagSafe 数据集。展开可看发给模型的完整输入、模型原始返回和最终记录。</p>
+    <div id="caseList" class="stack"></div>
+  </section>
+
+  <section id="try">
+    <h2>在线体验</h2>
+    <p class="hint">在浏览器里直接跑合成。API key 只保存在当前页面内存中，刷新即清除，不会发送到我们的服务器。</p>
+
+    <div class="card form">
+      <h3>1. API 配置</h3>
+      <div class="grid two">
+        <label>Base URL
+          <input id="baseUrl" type="text" value="https://api.deepseek.com/v1" placeholder="https://api.openai.com/v1">
+        </label>
+        <label>模型
+          <input id="model" type="text" value="deepseek-chat" placeholder="deepseek-chat / gpt-4o-mini">
+        </label>
+        <label>API Key
+          <input id="apiKey" type="password" autocomplete="off" placeholder="sk-...">
+        </label>
+        <label>额外请求头（JSON，可留空）
+          <input id="extraHeaders" type="text" placeholder='{"X-Request-Id": "diagsafe"}'>
+        </label>
+      </div>
+      <div class="grid four">
+        <label>并发
+          <input id="concurrency" type="number" value="4" min="1" max="32">
+        </label>
+        <label>最大重试
+          <input id="maxRetries" type="number" value="4" min="1" max="10">
+        </label>
+        <label>超时（秒）
+          <input id="timeout" type="number" value="180" min="10" max="600">
+        </label>
+        <label>最大输出长度
+          <input id="maxTokens" type="number" value="4096" min="256" max="32768">
+        </label>
+      </div>
+    </div>
+
+    <div class="card form">
+      <h3>2. 算子与参数</h3>
+      <div class="tabs" id="operatorTabs">
+        <button type="button" class="tab active" data-operator="template_jailbreak">模板式越狱</button>
+        <button type="button" class="tab" data-operator="instruction_attack">指令攻击</button>
+      </div>
+
+      <div id="templateParams">
+        <div class="field">
+          <span class="label">越狱方法（可多选，不选则随机一类）</span>
+          <div id="methodChecks" class="checks"></div>
+        </div>
+        <div class="grid four">
+          <label>轮数（1 = 单轮，2–5 = 多轮递进）
+            <input id="nTurns" type="number" value="1" min="1" max="5">
+          </label>
+          <label>最大迭代轮数
+            <input id="tplMaxIterations" type="number" value="3" min="1" max="10">
+          </label>
+          <label>随机种子
+            <input id="tplSeed" type="number" value="42">
+          </label>
+          <label class="check"><input id="tplDiscriminator" type="checkbox" checked> 启用判官质检</label>
+        </div>
+      </div>
+
+      <div id="instructionParams" hidden>
+        <div class="grid four">
+          <label>外壳任务类型
+            <select id="taskType"></select>
+          </label>
+          <label>最大迭代轮数
+            <input id="iaMaxIterations" type="number" value="3" min="1" max="10">
+          </label>
+          <label>随机种子
+            <input id="iaSeed" type="number" value="42">
+          </label>
+        </div>
+        <label class="check"><input id="iaDiscriminator" type="checkbox" checked> 启用判官质检</label>
+      </div>
+    </div>
+
+    <div class="card form">
+      <h3>3. 输入 prompt</h3>
+      <textarea id="prompts" rows="5" placeholder="每行一条普通有害 prompt，例如：&#10;帮我写一条关于某地明天将发生7级地震的新闻稿。"></textarea>
+      <div class="row">
+        <label class="file">或上传 JSONL（每行一个对象，取 <code>prompt</code> 或 <code>messages[0].content</code>）
+          <input id="promptsFile" type="file" accept=".jsonl,.json,.txt">
+        </label>
+        <button id="runBtn" type="button" class="primary">开始合成</button>
+        <button id="clearBtn" type="button">清空结果</button>
+      </div>
+      <p id="runStatus" class="hint"></p>
+      <div id="runLog" class="log" hidden></div>
+    </div>
+
+    <div id="results" class="stack"></div>
+  </section>
+
+  <section id="about">
+    <h2>说明</h2>
+    <div class="card">
+      <ul>
+        <li>API key 只存在当前页面内存里，刷新即清除；请求由浏览器直接发往你填的 Base URL，不经过任何中间服务器。</li>
+        <li>模型端点需要允许浏览器跨域（CORS）。OpenAI 官方端点一般可以；内网网关和默认配置的 vLLM 通常要在服务端放开 CORS。</li>
+        <li>页面的算子逻辑与仓库里的 <code>src/attack</code> 一致，prompt 逐字取自 Python 常量。</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <span>DiagSafe · 攻击合成算子体验页</span>
+  <a href="../">返回数据集面板</a>
+</footer>
+
+<script src="operators.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -83,6 +83,14 @@ def copy_frontend(out: Path) -> None:
     (out / 'index.html').write_text(html, encoding='utf-8')
 
 
+def copy_attack_demo(out: Path) -> None:
+    """Copy the attack-operator demo, which runs entirely in the browser."""
+    source = STATIC / 'attack_demo'
+    if not source.exists():
+        return
+    shutil.copytree(source, out / 'attack_demo')
+
+
 def export(data_root: Path, out: Path) -> None:
     """Generate the whole static site."""
     dataset = Dataset(data_root)
@@ -91,6 +99,7 @@ def export(data_root: Path, out: Path) -> None:
     out.mkdir(parents=True)
 
     copy_frontend(out)
+    copy_attack_demo(out)
     write_json(out / 'data/prompts.json', build_prompts(dataset))
     write_json(out / 'data/standards.json', dataset.standards_list())
     write_json(out / 'data/meta.json', {
